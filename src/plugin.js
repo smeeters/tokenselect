@@ -1,0 +1,240 @@
+'use strict';
+/* Token Select — code sandbox. Aucun import : Penpot l'exécute par eval. */
+
+const read = (k) => { try { return penpot.localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const write = (k, v) => { try { penpot.localStorage.setItem(k, v); } catch (e) { /* noop */ } };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const send = (m) => penpot.ui.sendMessage(m);
+
+penpot.ui.open('Token Select', 'index.html', { width: 360, height: 640 });
+
+// ---------------------------------------------------------------- calques
+const kids = (s) => (s && s.children) || [];
+const call = (s, fn) => { try { return !!(s[fn] && s[fn]()); } catch (e) { return false; } };
+const compOf = (s) => { try { return s.component() || null; } catch (e) { return null; } };
+const ICON_WORD = /(^|[/ _-])(icons?|icônes?|icones?|ico|ic|pictos?|glyphs?)([/ _-]|$)/i;
+
+/** Icône = tête de composant nommée comme une icône, ou petite (≤ 32 px, ≤ 64 px si imbriquée). */
+function isIcon(s, nested) {
+  if (!call(s, 'isComponentHead') || !call(s, 'isComponentInstance')) return false;
+  const c = compOf(s);
+  const size = Math.max(s.width, s.height);
+  if (size > 64) return false;
+  if (size <= (nested ? 64 : 32)) return true;
+  return ICON_WORD.test(c ? `${c.path}/${c.name}` : s.name);
+}
+
+/** Range la sélection et ses descendants par nature : conteneur, texte, icône, forme. */
+function collect(selection) {
+  const out = { container: [], text: [], icon: [], shape: [] };
+  const seen = {};
+  const push = (kind, s) => { if (!seen[s.id]) { seen[s.id] = 1; out[kind].push(s); } };
+  const walk = (s, depth) => {
+    if (isIcon(s, depth > 0)) return push('icon', s);
+    if (s.type === 'text') return push('text', s);
+    if (depth === 0) push(s.type === 'board' ? 'container' : 'shape', s);
+    if (depth < 4) kids(s).forEach((c) => walk(c, depth + 1));
+  };
+  selection.forEach((s) => walk(s, 0));
+  return out;
+}
+
+/** Calques d'une icône qui portent réellement une couleur. */
+function colorLeaves(icon) {
+  const out = [];
+  const walk = (s) => {
+    const children = kids(s);
+    if (children.length && s.type !== 'boolean') return children.forEach(walk);
+    const fill = Array.isArray(s.fills) && s.fills.length > 0;
+    const stroke = Array.isArray(s.strokes) && s.strokes.length > 0;
+    if (fill || stroke) out.push({ s, fill, stroke });
+  };
+  walk(icon);
+  return out;
+}
+
+// ---------------------------------------------------------------- propriétés
+const RADIUS = ['borderRadiusTopLeft', 'borderRadiusTopRight', 'borderRadiusBottomRight', 'borderRadiusBottomLeft'];
+const PROPS = {
+  fill: { types: ['color'], keys: ['fill'], value: (s) => s.fills && s.fills[0] && s.fills[0].fillColor },
+  stroke: { types: ['color'], keys: ['strokeColor'], value: (s) => s.strokes && s.strokes[0] && s.strokes[0].strokeColor },
+  radius: { types: ['borderRadius'], keys: RADIUS, value: (s) => s.borderRadius },
+  padX: { types: ['spacing', 'dimension'], keys: ['paddingLeft', 'paddingRight'], value: (s) => (s.flex || s.grid || {}).leftPadding },
+  padY: { types: ['spacing', 'dimension'], keys: ['paddingTop', 'paddingBottom'], value: (s) => (s.flex || s.grid || {}).topPadding },
+  gap: { types: ['spacing', 'dimension'], keys: ['columnGap', 'rowGap'], value: (s) => (s.flex || s.grid || {}).columnGap }
+};
+
+function propsFor(kind, shapes) {
+  if (kind === 'icon') return ['swap', 'iconColor'];
+  if (kind === 'text') return ['fill'];
+  const layout = shapes.some((s) => s.flex || s.grid);
+  return ['fill', 'stroke', 'radius'].concat(kind === 'container' && layout ? ['padX', 'padY', 'gap'] : []);
+}
+
+const unique = (list) => {
+  const u = Array.from(new Set(list.filter((v) => v !== undefined && v !== null && v !== '')));
+  return { value: u.length === 1 ? String(u[0]) : '', mixed: u.length > 1 };
+};
+
+function current(prop, shapes) {
+  if (prop === 'iconColor') {
+    const leaves = shapes.reduce((a, s) => a.concat(colorLeaves(s)), []);
+    const token = unique(leaves.map((l) => (l.s.tokens || {})[l.fill ? 'fill' : 'strokeColor']));
+    const value = unique(leaves.map((l) => PROPS[l.fill ? 'fill' : 'stroke'].value(l.s)));
+    return { token: token.value, value: value.value, mixed: token.mixed || value.mixed };
+  }
+  const p = PROPS[prop];
+  if (!p) return { token: '', value: '', mixed: false };
+  const token = unique(shapes.reduce((a, s) => a.concat(p.keys.map((k) => (s.tokens || {})[k])), []));
+  const value = unique(shapes.map(p.value));
+  return { token: token.value, value: value.value, mixed: token.mixed || value.mixed };
+}
+
+// ---------------------------------------------------------------- tokens
+/** Tokens des jeux actifs ; à nom égal, le dernier jeu actif l'emporte (règle Penpot). */
+function activeTokens() {
+  const map = new Map();
+  const catalog = penpot.library.local.tokens;
+  if (catalog) catalog.sets.filter((set) => set.active).forEach((set) => set.tokens.forEach((t) => map.set(t.name, t)));
+  return map;
+}
+
+// ---------------------------------------------------------------- état
+let targets = { container: [], text: [], icon: [], shape: [] };
+
+function state() {
+  const selection = penpot.selection || [];
+  targets = collect(selection);
+  const list = ['container', 'text', 'icon', 'shape'].filter((k) => targets[k].length).map((kind) => {
+    const shapes = targets[kind];
+    const props = propsFor(kind, shapes);
+    const now = {};
+    props.forEach((p) => { now[p] = current(p, shapes); });
+    const c = compOf(shapes[0]);
+    if (kind === 'icon') now.swap = { token: '', value: c ? c.name : '', mixed: shapes.length > 1 };
+    return { kind, count: shapes.length, name: shapes[0].name, props, now };
+  });
+  // Le composant et la variante sélectionnés servent à classer les tokens.
+  const words = [];
+  selection.forEach((s) => {
+    const c = compOf(s);
+    words.push(c ? `${c.path} ${c.name}` : s.name);
+    try { if (c && c.isVariant()) words.push(Object.values(c.variantProps).join(' ')); } catch (e) { /* noop */ }
+  });
+  const tokens = Array.from(activeTokens().values()).map((t) => ({ name: t.name, type: t.type, value: t.resolvedValueString || '' }));
+  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, tokens, lang: read('lang') });
+}
+
+// ---------------------------------------------------------------- actions
+function block(fn) {
+  let id = null;
+  try { id = penpot.history.undoBlockBegin(); } catch (e) { /* noop */ }
+  const done = () => { try { if (id !== null) penpot.history.undoBlockFinish(id); } catch (e) { /* noop */ } };
+  return Promise.resolve().then(fn).then((r) => { done(); return r; }, (e) => { done(); throw e; });
+}
+
+function applyColor(token, leaves) {
+  const filled = leaves.filter((l) => l.fill).map((l) => l.s);
+  const stroked = leaves.filter((l) => l.stroke && !l.fill).map((l) => l.s);
+  if (filled.length) token.applyToShapes(filled, ['fill']);
+  if (stroked.length) token.applyToShapes(stroked, ['strokeColor']);
+}
+
+async function apply(kind, prop, name) {
+  const token = activeTokens().get(name);
+  const shapes = targets[kind] || [];
+  if (!token) throw new Error('TOKEN_NOT_FOUND');
+  if (!shapes.length) throw new Error('NO_SELECTION');
+  await block(async () => {
+    if (prop === 'iconColor') applyColor(token, shapes.reduce((a, s) => a.concat(colorLeaves(s)), []));
+    else token.applyToShapes(shapes, PROPS[prop].keys);
+    await wait(120);
+  });
+  return shapes.length;
+}
+
+// ---------------------------------------------------------------- icônes
+const libraries = () => [penpot.library.local].concat(penpot.library.connected || []);
+const byKey = new Map();
+
+function components() {
+  byKey.clear();
+  const out = [];
+  libraries().forEach((lib) => lib.components.forEach((c) => {
+    const key = `${lib.id}:${c.id}`;
+    byKey.set(key, c);
+    let variant = '';
+    try { if (c.isVariant()) variant = Object.values(c.variantProps).join(', '); } catch (e) { /* noop */ }
+    out.push({ key, name: c.name, path: c.path || '', variant, library: lib.name, icon: ICON_WORD.test(`${c.path}/${c.name}`) });
+  }));
+  return out;
+}
+
+async function thumbs(keys) {
+  for (const key of keys) {
+    let data = null;
+    try { data = await byKey.get(key).mainInstance().export({ type: 'svg' }); } catch (e) { /* vignette absente */ }
+    send({ type: 'thumb', key, data });
+  }
+}
+
+/** Remplace les icônes visées en conservant leur token (ou leur couleur) d'origine. */
+async function swap(key) {
+  const component = byKey.get(key);
+  const icons = targets.icon.slice();
+  if (!component) throw new Error('COMPONENT_NOT_FOUND');
+  if (!icons.length) throw new Error('NO_ICON');
+  let kept = true;
+  const fresh = [];
+  await block(async () => {
+    for (const old of icons) {
+      const leaves = colorLeaves(old);
+      const first = leaves[0];
+      const prop = first && first.fill ? 'fill' : 'strokeColor';
+      const tokenName = first && (first.s.tokens || {})[prop];
+      const hex = first && PROPS[first.fill ? 'fill' : 'stroke'].value(first.s);
+      const parent = old.parent;
+      const index = kids(parent).findIndex((c) => c.id === old.id);
+      old.swapComponent(component);
+      await wait(150);
+      // Penpot remplace le calque : on le retrouve à la même place.
+      const next = kids(parent)[index] || old;
+      fresh.push(next);
+      if (!first) continue;
+      const target = colorLeaves(next);
+      const token = tokenName && activeTokens().get(tokenName);
+      if (token) applyColor(token, target);
+      else if (hex) target.forEach((l) => {
+        if (l.fill) l.s.fills = [{ fillColor: hex, fillOpacity: 1 }];
+        else l.s.strokes = l.s.strokes.map((s) => Object.assign({}, s, { strokeColor: hex }));
+      });
+      else kept = false;
+      await wait(120);
+    }
+  });
+  const ids = new Set(icons.map((s) => s.id));
+  const selection = penpot.selection || [];
+  if (selection.some((s) => ids.has(s.id))) penpot.selection = selection.filter((s) => !ids.has(s.id)).concat(fresh);
+  return { count: fresh.length, kept };
+}
+
+// ---------------------------------------------------------------- messages
+penpot.ui.onMessage(async (msg) => {
+  if (!msg || !msg.type) return;
+  try {
+    if (msg.type === 'ready') state();
+    else if (msg.type === 'lang') write('lang', msg.lang);
+    else if (msg.type === 'icons') send({ type: 'icons', list: components() });
+    else if (msg.type === 'thumbs') await thumbs(msg.keys);
+    else if (msg.type === 'apply') { const n = await apply(msg.kind, msg.prop, msg.name); send({ type: 'done', key: 'applied', n }); state(); }
+    else if (msg.type === 'swap') { const r = await swap(msg.key); send({ type: 'done', key: r.kept ? 'swapped' : 'swappedNoColor', n: r.count }); state(); }
+  } catch (e) {
+    send({ type: 'error', code: String((e && e.message) || e) });
+  }
+});
+
+let timer = null;
+penpot.on('selectionchange', () => {
+  clearTimeout(timer);
+  timer = setTimeout(() => { try { state(); } catch (e) { send({ type: 'error', code: String(e.message) }); } }, 150);
+});

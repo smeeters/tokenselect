@@ -1,0 +1,46 @@
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { mockPenpot } from './mock.js';
+import { DICT } from '../src/i18n.js';
+import { rank, searchIcons } from '../src/rank.js';
+
+assert.deepStrictEqual(Object.keys(DICT.fr).sort(), Object.keys(DICT.en).sort());
+
+const out = [];
+const mock = mockPenpot((m) => out.push(m));
+globalThis.penpot = mock.penpot;
+// Le code construit s'il existe (comme dans Penpot), sinon la source.
+const file = process.env.BUILT ? '../docs/plugin.js' : '../src/plugin.js';
+(0, eval)(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const last = (type) => out.filter((m) => m.type === type).pop();
+
+await mock.receive({ type: 'ready' });
+const state = last('state');
+assert.deepStrictEqual(state.targets.map((x) => x.kind), ['container', 'text', 'icon']);
+assert.strictEqual(state.targets[2].now.iconColor.token, 'button.primary.icon');
+assert.ok(state.targets[0].props.includes('padX'));
+
+await mock.receive({ type: 'icons' });
+const list = last('icons').list;
+assert.strictEqual(searchIcons(list, 'poubelle', false)[0].name, 'trash');
+assert.strictEqual(searchIcons(list, '', false).length, 6);
+
+const ranked = rank(state.tokens, { prop: 'fill', kind: 'container', context: state.context, value: '#3f63e0' });
+assert.strictEqual(ranked.component[0].name, 'button.primary.background');
+assert.ok(ranked.component.every((x) => x.type === 'color'));
+
+await mock.receive({ type: 'swap', key: 'local:trash' });
+const icon = mock.root.children[0];
+assert.strictEqual(icon.component().name, 'trash');
+assert.strictEqual(icon.children[0].tokens.strokeColor, 'button.primary.icon');
+assert.strictEqual(last('done').key, 'swapped');
+
+await mock.receive({ type: 'apply', kind: 'icon', prop: 'iconColor', name: 'color.icon.warning' });
+assert.strictEqual(icon.children[0].tokens.strokeColor, 'color.icon.warning');
+await mock.receive({ type: 'apply', kind: 'container', prop: 'padX', name: 'spacing.200' });
+assert.strictEqual(mock.root.tokens.paddingLeft, 'spacing.200');
+assert.strictEqual(mock.root.tokens.paddingTop, undefined);
+await mock.receive({ type: 'apply', kind: 'container', prop: 'fill', name: 'nope' });
+assert.strictEqual(last('error').code, 'TOKEN_NOT_FOUND');
+console.log('OK');
+process.exit(0);
