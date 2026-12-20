@@ -1,8 +1,6 @@
 'use strict';
 /* Token Select — code sandbox. Aucun import : Penpot l'exécute par eval. */
 
-const read = (k) => { try { return penpot.localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-const write = (k, v) => { try { penpot.localStorage.setItem(k, v); } catch (e) { /* noop */ } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const send = (m) => penpot.ui.sendMessage(m);
 
@@ -122,7 +120,7 @@ function state() {
     try { if (c && c.isVariant()) words.push(Object.values(c.variantProps).join(' ')); } catch (e) { /* noop */ }
   });
   const tokens = Array.from(activeTokens().values()).map((t) => ({ name: t.name, type: t.type, value: t.resolvedValueString || '' }));
-  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, tokens, lang: read('lang') });
+  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, tokens });
 }
 
 // ---------------------------------------------------------------- actions
@@ -223,7 +221,6 @@ penpot.ui.onMessage(async (msg) => {
   if (!msg || !msg.type) return;
   try {
     if (msg.type === 'ready') state();
-    else if (msg.type === 'lang') write('lang', msg.lang);
     else if (msg.type === 'icons') send({ type: 'icons', list: components() });
     else if (msg.type === 'thumbs') await thumbs(msg.keys);
     else if (msg.type === 'apply') { const n = await apply(msg.kind, msg.prop, msg.name); send({ type: 'done', key: 'applied', n }); state(); }

@@ -1,8 +1,8 @@
 {
   "name": "Token Select",
-  "description": "Only the design tokens that fit the selected layer, and visual icon swap that keeps the color token. Available in English and French.",
+  "description": "Pick the right design token fast: only tokens that fit the selected layer are shown, and icons are swapped visually while keeping their color token.",
   "version": 2,
   "code": "plugin.js",
   "icon": "icon.png",
-  "permissions": ["content:write", "library:read", "allow:localstorage"]
+  "permissions": ["content:write", "library:read"]
 }

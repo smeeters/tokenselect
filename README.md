@@ -1,30 +1,30 @@
 # Token Select
 
-Plugin Penpot : ne propose que les tokens adaptés au calque sélectionné, et remplace les icônes en gardant leur couleur. Disponible en français et en anglais ([read in English](README.en.md)).
+Penpot plugin: only offers the tokens that fit the selected layer, and swaps icons while keeping their color token.
 
-## Installation
+## Install
 
-- [ ] Dans Penpot : `Ctrl + Alt + P` → coller `https://smeeters.github.io/tokenselect/manifest.json` → Installer
+- [ ] In Penpot: `Ctrl + Alt + P` → paste `https://smeeters.github.io/tokenselect/manifest.json` → Install
 
-Le fichier `manifest.json` est dans le dossier `docs/` du dépôt (GitHub Pages sur « main / docs »).
+`manifest.json` lives in the `docs/` folder of the repository (GitHub Pages on "main / docs").
 
-## Utilisation
+## Use
 
-- [ ] Sélectionner un bouton ou un composant
-- [ ] Choisir Conteneur, Libellé ou Icône
-- [ ] Cliquer sur un token ou une icône : c'est appliqué tout de suite (annulable)
+- [ ] Select a button or a component
+- [ ] Pick Container, Label or Icon
+- [ ] Click a token or an icon: it is applied right away (undoable)
 
-## Limites
+## Limits
 
-- Seuls les tokens des jeux actifs sont proposés
-- Les icônes viennent du fichier et des bibliothèques reliées ; elles sont reconnues par leur nom ou dossier (`Icons/…`)
-- Le remplacement ne fonctionne que sur une copie de composant
-- Une icône garde une seule couleur (la première trouvée)
+- Only tokens from active sets are offered
+- Icons come from the file and its connected libraries; they are recognized by name or folder (`Icons/…`)
+- Swapping only works on a component copy
+- An icon keeps a single color (the first one found)
 
-## Développement
+## Development
 
-- [ ] `npm install`, `npm test`, `npm run build` (sortie dans `docs/`)
+- [ ] `npm install`, `npm test`, `npm run build` (output in `docs/`)
 
 ## Version
 
-0.1.0
+0.2.1

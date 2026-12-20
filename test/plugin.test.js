@@ -1,10 +1,8 @@
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { mockPenpot } from './mock.js';
-import { DICT } from '../src/i18n.js';
 import { rank, searchIcons } from '../src/rank.js';
 
-assert.deepStrictEqual(Object.keys(DICT.fr).sort(), Object.keys(DICT.en).sort());
 
 const out = [];
 const mock = mockPenpot((m) => out.push(m));
@@ -22,7 +20,7 @@ assert.ok(state.targets[0].props.includes('padX'));
 
 await mock.receive({ type: 'icons' });
 const list = last('icons').list;
-assert.strictEqual(searchIcons(list, 'poubelle', false)[0].name, 'trash');
+assert.strictEqual(searchIcons(list, 'bin', false)[0].name, 'trash');
 assert.strictEqual(searchIcons(list, '', false).length, 6);
 
 const ranked = rank(state.tokens, { prop: 'fill', kind: 'container', context: state.context, value: '#3f63e0' });

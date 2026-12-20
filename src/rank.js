@@ -48,11 +48,10 @@ export function rank(tokens, { prop, kind, context, value, query = '', recent = 
 }
 
 const SYNONYMS = {
-  poubelle: ['trash', 'delete', 'bin'], supprimer: ['trash', 'delete', 'remove'], valider: ['check', 'done'], coche: ['check'],
-  fermer: ['close', 'cross'], croix: ['close', 'cross'], ajouter: ['add', 'plus'], recherche: ['search', 'magnif'], loupe: ['search', 'magnif', 'zoom'],
-  modifier: ['edit', 'pen'], crayon: ['edit', 'pen'], télécharger: ['download'], envoyer: ['send'], alerte: ['alert', 'warn'],
-  fleche: ['arrow', 'chevron'], flèche: ['arrow', 'chevron'], étoile: ['star'], cadenas: ['lock'], réglage: ['setting', 'gear', 'cog'],
-  maison: ['home'], utilisateur: ['user', 'person', 'account'], oeil: ['eye', 'view'], œil: ['eye', 'view']
+  bin: ['trash', 'delete'], remove: ['trash', 'delete', 'close'], delete: ['trash', 'bin'], tick: ['check', 'done'], validate: ['check', 'done'],
+  cross: ['close', 'x'], cancel: ['close'], add: ['plus'], magnifier: ['search', 'zoom'], find: ['search'], zoom: ['search'],
+  pencil: ['edit', 'pen'], modify: ['edit'], warning: ['alert', 'warn'], padlock: ['lock'], settings: ['gear', 'cog'], preferences: ['gear', 'cog'],
+  house: ['home'], profile: ['user', 'person', 'account'], eye: ['view', 'visibility'], next: ['arrow', 'chevron'], back: ['arrow', 'chevron']
 };
 
 export function searchIcons(list, query, all) {
