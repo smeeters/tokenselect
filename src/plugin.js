@@ -89,12 +89,31 @@ function current(prop, shapes) {
 }
 
 // ---------------------------------------------------------------- tokens
-/** Tokens des jeux actifs ; à nom égal, le dernier jeu actif l'emporte (règle Penpot). */
+/** Tokens des jeux actifs (à nom égal, le dernier jeu actif l'emporte). Mis en cache tant que les jeux ne changent pas. */
+let tokenCache = { sig: '', map: new Map() };
 function activeTokens() {
-  const map = new Map();
   const catalog = penpot.library.local.tokens;
-  if (catalog) catalog.sets.filter((set) => set.active).forEach((set) => set.tokens.forEach((t) => map.set(t.name, t)));
-  return map;
+  const sets = catalog ? catalog.sets.filter((set) => set.active) : [];
+  const sig = sets.map((set) => `${set.id}:${set.tokens.length}`).join('|');
+  if (sig !== tokenCache.sig) {
+    const map = new Map();
+    sets.forEach((set) => set.tokens.forEach((t) => map.set(t.name, t)));
+    tokenCache = { sig, map };
+  }
+  return tokenCache.map;
+}
+const valueCache = {};
+/** Valeurs résolues seulement pour les types demandés, calculées une fois par état des jeux. */
+function tokensOfTypes(types) {
+  const map = activeTokens();
+  const key = `${tokenCache.sig}#${types.join()}`;
+  if (!valueCache[key]) {
+    Object.keys(valueCache).forEach((k) => delete valueCache[k]);
+    const out = [];
+    map.forEach((t) => { if (types.includes(t.type)) out.push({ name: t.name, type: t.type, value: t.resolvedValueString || '' }); });
+    valueCache[key] = out;
+  }
+  return valueCache[key];
 }
 
 // ---------------------------------------------------------------- état
@@ -119,8 +138,8 @@ function state() {
     words.push(c ? `${c.path} ${c.name}` : s.name);
     try { if (c && c.isVariant()) words.push(Object.values(c.variantProps).join(' ')); } catch (e) { /* noop */ }
   });
-  const tokens = Array.from(activeTokens().values()).map((t) => ({ name: t.name, type: t.type, value: t.resolvedValueString || '' }));
-  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, tokens });
+  activeTokens();
+  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, sig: tokenCache.sig });
 }
 
 // ---------------------------------------------------------------- actions
@@ -154,25 +173,39 @@ async function apply(kind, prop, name) {
 // ---------------------------------------------------------------- icônes
 const libraries = () => [penpot.library.local].concat(penpot.library.connected || []);
 const byKey = new Map();
+let compCache = null;
 
-function components() {
+function components(refresh) {
+  if (compCache && !refresh) return compCache;
   byKey.clear();
   const out = [];
   libraries().forEach((lib) => lib.components.forEach((c) => {
     const key = `${lib.id}:${c.id}`;
     byKey.set(key, c);
-    let variant = '';
-    try { if (c.isVariant()) variant = Object.values(c.variantProps).join(', '); } catch (e) { /* noop */ }
-    out.push({ key, name: c.name, path: c.path || '', variant, library: lib.name, icon: ICON_WORD.test(`${c.path}/${c.name}`) });
+    out.push({ key, name: c.name, path: c.path || '', variant: '', library: lib.name, icon: ICON_WORD.test(`${c.path}/${c.name}`) });
   }));
+  compCache = out;
   return out;
 }
 
+const timeout = (ms) => new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), ms));
+const toText = (bytes) => {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, Array.prototype.slice.call(bytes, i, i + 8192));
+  try { return decodeURIComponent(escape(out)); } catch (e) { return out; }
+};
+let thumbRun = 0;
 async function thumbs(keys) {
+  const run = ++thumbRun; // une nouvelle demande interrompt la précédente
   for (const key of keys) {
-    let data = null;
-    try { data = await byKey.get(key).mainInstance().export({ type: 'svg' }); } catch (e) { /* vignette absente */ }
-    send({ type: 'thumb', key, data });
+    if (run !== thumbRun) return;
+    let svg = null;
+    try {
+      const data = await Promise.race([byKey.get(key).mainInstance().export({ type: 'svg' }), timeout(2500)]);
+      svg = typeof data === 'string' ? data : toText(data);
+    } catch (e) { /* vignette absente */ }
+    send({ type: 'thumb', key, svg });
+    await wait(30); // laisse respirer l'interface de Penpot
   }
 }
 
@@ -221,7 +254,8 @@ penpot.ui.onMessage(async (msg) => {
   if (!msg || !msg.type) return;
   try {
     if (msg.type === 'ready') state();
-    else if (msg.type === 'icons') send({ type: 'icons', list: components() });
+    else if (msg.type === 'icons') send({ type: 'icons', list: components(msg.refresh) });
+    else if (msg.type === 'tokens') send({ type: 'tokens', key: msg.key, list: tokensOfTypes(msg.types) });
     else if (msg.type === 'thumbs') await thumbs(msg.keys);
     else if (msg.type === 'apply') { const n = await apply(msg.kind, msg.prop, msg.name); send({ type: 'done', key: 'applied', n }); state(); }
     else if (msg.type === 'swap') { const r = await swap(msg.key); send({ type: 'done', key: r.kept ? 'swapped' : 'swappedNoColor', n: r.count }); state(); }
@@ -233,5 +267,5 @@ penpot.ui.onMessage(async (msg) => {
 let timer = null;
 penpot.on('selectionchange', () => {
   clearTimeout(timer);
-  timer = setTimeout(() => { try { state(); } catch (e) { send({ type: 'error', code: String(e.message) }); } }, 150);
+  timer = setTimeout(() => { try { state(); } catch (e) { send({ type: 'error', code: String(e.message) }); } }, 300);
 });

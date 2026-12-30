@@ -3,7 +3,7 @@ const ROLE = {
   fill: /background|(^|\.)bg|surface|action/, stroke: /border|stroke|outline|divider/, textfill: /text|label|(^|\.)on-|foreground/,
   iconColor: /icon|(^|\.)on-/, radius: /radius/, padX: /padding|inline|horizontal/, padY: /padding|block|vertical/, gap: /gap/
 };
-const TYPES = { fill: ['color'], stroke: ['color'], iconColor: ['color'], radius: ['borderRadius'], padX: ['spacing', 'dimension'], padY: ['spacing', 'dimension'], gap: ['spacing', 'dimension'] };
+export const TYPES = { fill: ['color'], stroke: ['color'], iconColor: ['color'], radius: ['borderRadius'], padX: ['spacing', 'dimension'], padY: ['spacing', 'dimension'], gap: ['spacing', 'dimension'] };
 
 export const words = (s) => String(s || '').toLowerCase().split(/[^a-z0-9à-ÿ]+/).filter((w) => w.length > 1).map((w) => w.replace(/s$/, ''));
 

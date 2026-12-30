@@ -27,4 +27,4 @@ Penpot plugin: only offers the tokens that fit the selected layer, and swaps ico
 
 ## Version
 
-0.2.1
+0.2.2

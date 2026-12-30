@@ -22,8 +22,13 @@ await mock.receive({ type: 'icons' });
 const list = last('icons').list;
 assert.strictEqual(searchIcons(list, 'bin', false)[0].name, 'trash');
 assert.strictEqual(searchIcons(list, '', false).length, 6);
+await mock.receive({ type: 'thumbs', keys: ['local:trash'] });
+assert.ok(last('thumb').svg.startsWith('<svg'));
 
-const ranked = rank(state.tokens, { prop: 'fill', kind: 'container', context: state.context, value: '#3f63e0' });
+await mock.receive({ type: 'tokens', key: 'color', types: ['color'] });
+const tokens = last('tokens').list;
+assert.ok(tokens.length > 0 && tokens.every((x) => x.type === 'color'));
+const ranked = rank(tokens, { prop: 'fill', kind: 'container', context: state.context, value: '#3f63e0' });
 assert.strictEqual(ranked.component[0].name, 'button.primary.background');
 assert.ok(ranked.component.every((x) => x.type === 'color'));
 

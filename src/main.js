@@ -2,15 +2,16 @@
 import './ui.css';
 import { t } from './i18n.js';
 import { ic } from './icons.js';
-import { rank, searchIcons, rgb } from './rank.js';
+import { rank, searchIcons, rgb, TYPES } from './rank.js';
 
 const $ = (id) => document.getElementById(id);
 const send = (m) => parent.postMessage(m, '*');
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const MAX = 60;
+const MAX = 24;
 const KIND_ICON = { container: 'window', text: 'text_fields', icon: 'image', shape: 'contrast' };
 
-let state = { count: 0, targets: [], tokens: [], context: '' };
+let state = { count: 0, targets: [], context: '', sig: '' };
+let tokenStore = {}; // « types » → liste, vidé quand les jeux de tokens changent
 let kind = '', prop = '', icons = null, query = '', showAll = false;
 const thumbs = {};      // clé → URL blob, '' si l'export a échoué, null si demandé
 const recent = [];
@@ -28,7 +29,10 @@ function tokenRow(token, now) {
 
 function tokenList(tg) {
   const now = tg.now[prop];
-  const groups = rank(state.tokens, { prop, kind, context: state.context, value: now.value, query, recent });
+  const types = TYPES[prop] || [];
+  const key = types.join();
+  if (!tokenStore[key]) { tokenStore[key] = []; send({ type: 'tokens', key, types }); }
+  const groups = rank(tokenStore[key], { prop, kind, context: state.context, value: now.value, query, recent });
   let left = MAX;
   let html = `<div class="row"><h2 class="grow">${esc(t('now'))}</h2><span class="pill n">${esc(now.mixed ? t('mixed') : now.token || now.value || t('none'))}</span></div>`;
   let any = false;
@@ -106,12 +110,13 @@ window.addEventListener('message', (e) => {
   if (e.source !== parent) return;
   const m = e.data || {};
   if (m.type === 'state') {
+    if (m.sig !== state.sig) tokenStore = {};
     state = m;
-    icons = null; // les bibliothèques ont pu changer
     render();
-  } else if (m.type === 'icons') { icons = m.list; render(); }
+  } else if (m.type === 'tokens') { tokenStore[m.key] = m.list; render(); }
+  else if (m.type === 'icons') { icons = m.list; render(); }
   else if (m.type === 'thumb') {
-    thumbs[m.key] = m.data ? URL.createObjectURL(new Blob([m.data], { type: 'image/svg+xml' })) : '';
+    thumbs[m.key] = m.svg ? URL.createObjectURL(new Blob([m.svg], { type: 'image/svg+xml' })) : '';
     const el = [...document.querySelectorAll('[data-th]')].find((x) => x.dataset.th === m.key);
     if (el && thumbs[m.key]) el.innerHTML = `<img src="${thumbs[m.key]}" alt="">`;
   } else if (m.type === 'done') toast(t(m.key, { n: m.n }));
