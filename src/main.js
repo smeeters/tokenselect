@@ -2,7 +2,7 @@
 import './ui.css';
 import { t } from './i18n.js';
 import { ic } from './icons.js';
-import { rank, searchIcons, rgb, TYPES } from './rank.js';
+import { rank, searchIcons, hintOf, rgb, TYPES } from './rank.js';
 
 const $ = (id) => document.getElementById(id);
 const send = (m) => parent.postMessage(m, '*');
@@ -12,6 +12,7 @@ const KIND_ICON = { container: 'window', text: 'text_fields', icon: 'image', sha
 
 let state = { count: 0, targets: [], context: '', sig: '' };
 let tokenStore = {}; // « types » → liste, vidé quand les jeux de tokens changent
+let why = ''; // dernière raison d'échec d'un aperçu
 let kind = '', prop = '', icons = null, query = '', showAll = false, libs = null;
 const thumbs = {};      // clé → URL blob, '' si l'export a échoué, null si demandé
 const recent = [];
@@ -47,7 +48,7 @@ function tokenList(tg) {
 
 function iconGrid(tg) {
   if (!icons) { send({ type: 'icons' }); return ''; }
-  const found = searchIcons(icons, query, showAll);
+  const found = searchIcons(icons, query, showAll, hintOf(icons, state.iconHint));
   const list = found.slice(0, MAX);
   const need = list.filter((c) => thumbs[c.key] === undefined).map((c) => c.key);
   if (need.length) { need.forEach((k) => { thumbs[k] = null; }); send({ type: 'thumbs', keys: need }); }
@@ -55,6 +56,7 @@ function iconGrid(tg) {
     <span class="th" data-th="${esc(c.key)}">${thumbs[c.key] ? `<img src="${thumbs[c.key]}" alt="">` : esc(c.name.slice(0, 2))}</span>
     <span class="trunc">${esc(c.name)}</span>${c.variant ? `<small class="trunc">${esc(c.variant)}</small>` : ''}</button>`).join('');
   return `<p class="sm">${esc(t('keep'))}</p>`
+    + (why ? `<p class="sm err">${esc(t('noPreview'))} ${esc(why)}</p>` : '')
     + (list.length ? `<div class="grid">${tiles}</div>` : `<div class="empty">${esc(t('noIcon'))}</div>`)
     + (found.length > MAX ? `<p class="sm">${esc(t('more', { n: found.length - MAX }))}</p>` : '')
     + libraryPanel();
@@ -127,8 +129,10 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'libs') { libs = m.list; render(); }
   else if (m.type === 'icons') { icons = m.list; render(); }
   else if (m.type === 'thumb') {
+    if (!m.svg && m.why) why = m.why;
     thumbs[m.key] = m.svg ? URL.createObjectURL(new Blob([m.svg], { type: 'image/svg+xml' })) : '';
     const el = [...document.querySelectorAll('[data-th]')].find((x) => x.dataset.th === m.key);
+    if (why) { const n = document.querySelector('.sm.err'); if (n) n.textContent = `${t('noPreview')} ${why}`; else render(); }
     if (el && thumbs[m.key]) el.innerHTML = `<img src="${thumbs[m.key]}" alt="">`;
   } else if (m.type === 'done') toast(t(m.key, { n: m.n }));
   else if (m.type === 'error') toast(t(m.code), true);

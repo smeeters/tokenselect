@@ -13,6 +13,11 @@ export function mockPenpot(send) {
     c.mainInstance = () => ({ export: async () => bytes(name) });
     return c;
   });
+  icons.forEach((c) => {
+    if (c.name !== 'plus') return;
+    c.mainInstance = () => ({ export: async () => { throw new Error('NOT_LOADED'); } }); // bibliothèque reliée : export direct impossible
+    c.instance = () => ({ export: async () => bytes('plus'), remove() { c.removed = true; } });
+  });
   const instance = (c) => shape({ id: `i${Math.random()}`, type: 'board', name: c.name, comp: c, children: [vector()] });
 
   const button = { id: 'btn', name: 'Primary', path: 'Button', isVariant: () => true, variantProps: { Type: 'primary' } };

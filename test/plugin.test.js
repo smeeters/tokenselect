@@ -27,8 +27,14 @@ assert.deepStrictEqual(last('libs').list.map((l) => l.id), ['nested']);
 await mock.receive({ type: 'connect', id: 'nested' });
 assert.ok(last('icons').list.some((c) => c.name === 'nest-close'));
 assert.strictEqual(last('libs').list.length, 0);
-await mock.receive({ type: 'thumbs', keys: ['local:trash'] });
-assert.ok(last('thumb').svg.startsWith('<svg'));
+await mock.receive({ type: 'thumbs', keys: ['local:trash', 'local:check'] });
+await new Promise((r) => setTimeout(r, 200));
+const got = out.filter((m) => m.type === 'thumb').map((m) => m.key);
+assert.ok(got.includes('local:trash') && got.includes('local:check') && last('thumb').svg.startsWith('<svg'));
+await mock.receive({ type: 'thumbs', keys: ['local:plus'] });
+await new Promise((r) => setTimeout(r, 200));
+assert.ok(out.some((m) => m.type === 'thumb' && m.key === 'local:plus' && m.svg), 'repli par copie temporaire');
+assert.ok(state.iconHint && state.iconHint.cid === 'check');
 
 await mock.receive({ type: 'tokens', key: 'color', types: ['color'] });
 const tokens = last('tokens').list;

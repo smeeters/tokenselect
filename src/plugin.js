@@ -117,6 +117,11 @@ function tokensOfTypes(types) {
 }
 
 // ---------------------------------------------------------------- état
+/** Composant de l'icône sélectionnée : sert à ne proposer par défaut que les icônes du même jeu. */
+function iconHint() {
+  const c = targets.icon[0] && compOf(targets.icon[0]);
+  return c ? { cid: c.id, path: c.path || '' } : null;
+}
 let targets = { container: [], text: [], icon: [], shape: [] };
 
 function state() {
@@ -139,7 +144,7 @@ function state() {
     try { if (c && c.isVariant()) words.push(Object.values(c.variantProps).join(' ')); } catch (e) { /* noop */ }
   });
   activeTokens();
-  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, sig: tokenCache.sig });
+  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, sig: tokenCache.sig, iconHint: iconHint() });
 }
 
 // ---------------------------------------------------------------- actions
@@ -190,7 +195,7 @@ function components(refresh) {
     seen.add(sig);
     const key = `${lib.id}:${c.id}`;
     byKey.set(key, c);
-    out.push({ key, name: c.name, path: c.path || '', variant: '', library: lib.name, icon: ICON_WORD.test(`${c.path}/${c.name}`) });
+    out.push({ key, cid: c.id, name: c.name, path: c.path || '', variant: '', library: lib.name, icon: ICON_WORD.test(`${c.path}/${c.name}`) });
   }));
   compCache = out;
   return out;
@@ -202,19 +207,47 @@ const toText = (bytes) => {
   for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, Array.prototype.slice.call(bytes, i, i + 8192));
   try { return decodeURIComponent(escape(out)); } catch (e) { return out; }
 };
-let thumbRun = 0;
-async function thumbs(keys) {
-  const run = ++thumbRun; // une nouvelle demande interrompt la précédente
-  for (const key of keys) {
-    if (run !== thumbRun) return;
-    let svg = null;
-    try {
-      const data = await Promise.race([byKey.get(key).mainInstance().export({ type: 'svg' }), timeout(2500)]);
-      svg = typeof data === 'string' ? data : toText(data);
-    } catch (e) { /* vignette absente */ }
-    send({ type: 'thumb', key, svg });
+const asText = (data) => (typeof data === 'string' ? data : toText(data));
+/** Aperçu SVG d'un composant : export direct, sinon copie temporaire posée puis retirée aussitôt. */
+async function preview(component) {
+  let why = '';
+  try {
+    const main = component.mainInstance();
+    if (main) return { svg: asText(await Promise.race([main.export({ type: 'svg' }), timeout(5000)])) };
+    why = 'NO_MAIN_INSTANCE';
+  } catch (e) { why = String((e && e.message) || e); }
+  let copy = null;
+  try {
+    copy = component.instance();
+    return { svg: asText(await Promise.race([copy.export({ type: 'svg' }), timeout(5000)])) };
+  } catch (e) {
+    return { svg: null, why: `${why} / ${String((e && e.message) || e)}` };
+  } finally {
+    try { if (copy) copy.remove(); } catch (e) { /* noop */ }
+  }
+}
+
+// File d'attente unique : les vignettes se chargent une par une, sans jamais être abandonnées.
+const queue = [];
+const queued = new Set();
+let working = false;
+async function pump() {
+  if (working) return;
+  working = true;
+  while (queue.length) {
+    const key = queue.shift();
+    const r = await preview(byKey.get(key));
+    send({ type: 'thumb', key, svg: r.svg, why: r.why });
     await wait(30); // laisse respirer l'interface de Penpot
   }
+  working = false;
+}
+/** Les icônes visibles passent devant celles déjà en attente. */
+function thumbs(keys) {
+  const fresh = keys.filter((k) => byKey.has(k) && !queued.has(k));
+  fresh.forEach((k) => queued.add(k));
+  queue.unshift(...fresh);
+  pump();
 }
 
 /** Remplace les icônes visées en conservant leur token (ou leur couleur) d'origine. */
@@ -276,7 +309,7 @@ penpot.ui.onMessage(async (msg) => {
       const all = await penpot.library.availableLibraries();
       send({ type: 'libs', list: all.filter((l) => !have.has(l.id)).map((l) => ({ id: l.id, name: l.name, n: l.numComponents })) });
     } else if (msg.type === 'tokens') send({ type: 'tokens', key: msg.key, list: tokensOfTypes(msg.types) });
-    else if (msg.type === 'thumbs') await thumbs(msg.keys);
+    else if (msg.type === 'thumbs') thumbs(msg.keys);
     else if (msg.type === 'apply') { const n = await apply(msg.kind, msg.prop, msg.name); send({ type: 'done', key: 'applied', n }); state(); }
     else if (msg.type === 'swap') { const r = await swap(msg.key); send({ type: 'done', key: r.kept ? 'swapped' : 'swappedNoColor', n: r.count }); state(); }
   } catch (e) {

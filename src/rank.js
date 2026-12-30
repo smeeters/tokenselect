@@ -54,9 +54,18 @@ const SYNONYMS = {
   house: ['home'], profile: ['user', 'person', 'account'], eye: ['view', 'visibility'], next: ['arrow', 'chevron'], back: ['arrow', 'chevron']
 };
 
-export function searchIcons(list, query, all) {
+const root = (path) => String(path || '').split('/')[0].trim().toLowerCase();
+/** Même jeu que l'icône actuelle : même dossier racine (et même bibliothèque si on la connaît). */
+const sameSet = (c, hint) => !!hint && root(c.path) === hint.root && root(c.path) !== '' && (!hint.library || c.library === hint.library);
+export const hintOf = (list, h) => {
+  if (!h) return null;
+  const cur = list.find((x) => x.cid === h.cid);
+  return { root: root(h.path), library: cur ? cur.library : null };
+};
+
+export function searchIcons(list, query, all, hint) {
   const q = query.toLowerCase().trim();
   const terms = [q];
   if (q.length >= 3) Object.keys(SYNONYMS).filter((k) => k.startsWith(q)).forEach((k) => terms.push(...SYNONYMS[k]));
-  return list.filter((c) => (all || c.icon) && terms.some((term) => `${c.path}/${c.name} ${c.variant}`.toLowerCase().includes(term)));
+  return list.filter((c) => (all || c.icon || sameSet(c, hint)) && terms.some((term) => `${c.path}/${c.name} ${c.variant}`.toLowerCase().includes(term)));
 }
