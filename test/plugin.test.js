@@ -21,7 +21,12 @@ assert.ok(state.targets[0].props.includes('padX'));
 await mock.receive({ type: 'icons' });
 const list = last('icons').list;
 assert.strictEqual(searchIcons(list, 'bin', false)[0].name, 'trash');
-assert.strictEqual(searchIcons(list, '', false).length, 6);
+assert.strictEqual(searchIcons(list, '', false).length, 6); // ni bibliothèque en double, ni composant en double
+await mock.receive({ type: 'libs' });
+assert.deepStrictEqual(last('libs').list.map((l) => l.id), ['nested']);
+await mock.receive({ type: 'connect', id: 'nested' });
+assert.ok(last('icons').list.some((c) => c.name === 'nest-close'));
+assert.strictEqual(last('libs').list.length, 0);
 await mock.receive({ type: 'thumbs', keys: ['local:trash'] });
 assert.ok(last('thumb').svg.startsWith('<svg'));
 

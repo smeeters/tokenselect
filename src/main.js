@@ -12,7 +12,7 @@ const KIND_ICON = { container: 'window', text: 'text_fields', icon: 'image', sha
 
 let state = { count: 0, targets: [], context: '', sig: '' };
 let tokenStore = {}; // « types » → liste, vidé quand les jeux de tokens changent
-let kind = '', prop = '', icons = null, query = '', showAll = false;
+let kind = '', prop = '', icons = null, query = '', showAll = false, libs = null;
 const thumbs = {};      // clé → URL blob, '' si l'export a échoué, null si demandé
 const recent = [];
 
@@ -56,7 +56,15 @@ function iconGrid(tg) {
     <span class="trunc">${esc(c.name)}</span>${c.variant ? `<small class="trunc">${esc(c.variant)}</small>` : ''}</button>`).join('');
   return `<p class="sm">${esc(t('keep'))}</p>`
     + (list.length ? `<div class="grid">${tiles}</div>` : `<div class="empty">${esc(t('noIcon'))}</div>`)
-    + (found.length > MAX ? `<p class="sm">${esc(t('more', { n: found.length - MAX }))}</p>` : '');
+    + (found.length > MAX ? `<p class="sm">${esc(t('more', { n: found.length - MAX }))}</p>` : '')
+    + libraryPanel();
+}
+
+function libraryPanel() {
+  if (!libs) return `<p class="sm">${esc(t('libsNote'))}</p><button class="pill n" data-libs="1">${esc(t('libsShow'))}</button>`;
+  return `<h3>${esc(t('libsTitle'))}</h3>` + (libs.length
+    ? libs.map((l) => `<div class="swatch"><span class="grow"><b class="trunc">${esc(l.name)}</b></span><span class="pill n">${l.n}</span><button class="pill" data-connect="${esc(l.id)}">${esc(t('connect'))}</button></div>`).join('')
+    : `<p class="sm">${esc(t('libsNone'))}</p>`);
 }
 
 function render() {
@@ -104,6 +112,8 @@ document.addEventListener('click', (e) => {
     recent.length = Math.min(recent.length, 5);
     send({ type: 'apply', kind, prop, name: d.token });
   } else if (d.icon) send({ type: 'swap', key: d.icon });
+  else if (d.libs) send({ type: 'libs' });
+  else if (d.connect) send({ type: 'connect', id: d.connect });
 });
 
 window.addEventListener('message', (e) => {
@@ -114,6 +124,7 @@ window.addEventListener('message', (e) => {
     state = m;
     render();
   } else if (m.type === 'tokens') { tokenStore[m.key] = m.list; render(); }
+  else if (m.type === 'libs') { libs = m.list; render(); }
   else if (m.type === 'icons') { icons = m.list; render(); }
   else if (m.type === 'thumb') {
     thumbs[m.key] = m.svg ? URL.createObjectURL(new Blob([m.svg], { type: 'image/svg+xml' })) : '';

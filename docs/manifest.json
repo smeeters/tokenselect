@@ -4,5 +4,5 @@
   "version": 2,
   "code": "plugin.js",
   "icon": "icon.png",
-  "permissions": ["content:write", "library:read"]
+  "permissions": ["content:write", "library:read", "library:write"]
 }

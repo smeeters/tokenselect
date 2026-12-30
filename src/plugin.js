@@ -171,7 +171,11 @@ async function apply(kind, prop, name) {
 }
 
 // ---------------------------------------------------------------- icônes
-const libraries = () => [penpot.library.local].concat(penpot.library.connected || []);
+/** Bibliothèque locale + bibliothèques reliées directement au fichier, chacune une seule fois. */
+const libraries = () => {
+  const seen = new Set();
+  return [penpot.library.local].concat(penpot.library.connected || []).filter((l) => !seen.has(l.id) && seen.add(l.id));
+};
 const byKey = new Map();
 let compCache = null;
 
@@ -179,7 +183,11 @@ function components(refresh) {
   if (compCache && !refresh) return compCache;
   byKey.clear();
   const out = [];
+  const seen = new Set(); // même composant exposé par plusieurs bibliothèques : une seule entrée
   libraries().forEach((lib) => lib.components.forEach((c) => {
+    const sig = `${c.path || ''}/${c.name}`.toLowerCase();
+    if (seen.has(sig)) return;
+    seen.add(sig);
     const key = `${lib.id}:${c.id}`;
     byKey.set(key, c);
     out.push({ key, name: c.name, path: c.path || '', variant: '', library: lib.name, icon: ICON_WORD.test(`${c.path}/${c.name}`) });
@@ -226,7 +234,7 @@ async function swap(key) {
       const hex = first && PROPS[first.fill ? 'fill' : 'stroke'].value(first.s);
       const parent = old.parent;
       const index = kids(parent).findIndex((c) => c.id === old.id);
-      old.swapComponent(component);
+      try { old.swapComponent(component); } catch (e) { throw new Error('SWAP_FAILED'); }
       await wait(150);
       // Penpot remplace le calque : on le retrouve à la même place.
       const next = kids(parent)[index] || old;
@@ -255,7 +263,19 @@ penpot.ui.onMessage(async (msg) => {
   try {
     if (msg.type === 'ready') state();
     else if (msg.type === 'icons') send({ type: 'icons', list: components(msg.refresh) });
-    else if (msg.type === 'tokens') send({ type: 'tokens', key: msg.key, list: tokensOfTypes(msg.types) });
+    else if (msg.type === 'libs') {
+      const have = new Set(libraries().map((l) => l.id));
+      const all = await penpot.library.availableLibraries();
+      send({ type: 'libs', list: all.filter((l) => !have.has(l.id)).map((l) => ({ id: l.id, name: l.name, n: l.numComponents })) });
+    } else if (msg.type === 'connect') {
+      await penpot.library.connectLibrary(msg.id);
+      compCache = null;
+      send({ type: 'done', key: 'connected' });
+      send({ type: 'icons', list: components(true) });
+      const have = new Set(libraries().map((l) => l.id));
+      const all = await penpot.library.availableLibraries();
+      send({ type: 'libs', list: all.filter((l) => !have.has(l.id)).map((l) => ({ id: l.id, name: l.name, n: l.numComponents })) });
+    } else if (msg.type === 'tokens') send({ type: 'tokens', key: msg.key, list: tokensOfTypes(msg.types) });
     else if (msg.type === 'thumbs') await thumbs(msg.keys);
     else if (msg.type === 'apply') { const n = await apply(msg.kind, msg.prop, msg.name); send({ type: 'done', key: 'applied', n }); state(); }
     else if (msg.type === 'swap') { const r = await swap(msg.key); send({ type: 'done', key: r.kept ? 'swapped' : 'swappedNoColor', n: r.count }); state(); }

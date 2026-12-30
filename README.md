@@ -17,7 +17,7 @@ Penpot plugin: only offers the tokens that fit the selected layer, and swaps ico
 ## Limits
 
 - Only tokens from active sets are offered
-- Icons come from the file and its connected libraries; they are recognized by name or folder (`Icons/…`)
+- Icons come from the file and the libraries connected directly to it (a library used only through another library is not visible to plugins: use « Show libraries not connected » to connect it); they are recognized by name or folder (`Icons/…`)
 - Swapping only works on a component copy
 - An icon keeps a single color (the first one found)
 
@@ -27,4 +27,4 @@ Penpot plugin: only offers the tokens that fit the selected layer, and swaps ico
 
 ## Version
 
-0.2.2
+0.2.3

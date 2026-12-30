@@ -47,7 +47,7 @@ export function mockPenpot(send) {
     ui: { open() {}, sendMessage: send, onMessage: (f) => { handler = f; } },
     localStorage: { getItem: () => null, setItem() {} },
     history: { undoBlockBegin: () => 1, undoBlockFinish() {} },
-    library: { local: { id: 'local', name: 'Design system', components: [...icons, button], tokens: { sets: [{ active: true, tokens }] } }, connected: [] },
+    library: { availableLibraries: async () => [{ id: 'nested', name: 'Nested icons', numComponents: 3 }, { id: 'local', name: 'x', numComponents: 1 }], connectLibrary: async (id) => { penpot.library.connected.push({ id, name: 'Nested icons', components: [Object.assign({}, icons[2], { id: 'nest-close', name: 'nest-close' })] }); return {}; }, local: { id: 'local', name: 'Design system', components: [...icons, button], tokens: { sets: [{ active: true, tokens }] } }, connected: [{ id: 'local', name: 'dup', components: icons }, { id: 'lib2', name: 'Lib 2', components: [Object.assign({}, icons[1], { id: 'trash-copy' })] }] },
     selection: [root],
     on: (n, f) => { events[n] = f; }
   };
