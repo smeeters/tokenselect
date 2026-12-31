@@ -46,6 +46,13 @@ export function mockPenpot(send) {
     ['borderRadius', 'button.radius', '8'], ['spacing', 'spacing.200', '8'], ['spacing', 'spacing.400', '16']
   ].map((a) => token(...a));
 
+  // Conteneur d'icône : petit composant « icon-box » qui contient l'icône.
+  const box = { id: 'box', name: 'icon-box', path: 'Utils', isVariant: () => false };
+  const inner = instance(icons[0]);
+  const wrapper = shape({ id: 'wrapper', type: 'board', name: 'icon-box', comp: box, width: 24, height: 24, children: [inner] });
+  tree(wrapper);
+  inner.swapComponent = (c) => { const n = instance(c); wrapper.children[0] = n; n.parent = wrapper; };
+
   const events = {};
   let handler;
   const penpot = {
@@ -56,5 +63,5 @@ export function mockPenpot(send) {
     selection: [root],
     on: (n, f) => { events[n] = f; }
   };
-  return { penpot, root, receive: (m) => handler(m), events };
+  return { penpot, root, wrapper, receive: (m) => handler(m), events };
 }

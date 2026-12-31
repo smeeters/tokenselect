@@ -22,13 +22,27 @@ function isIcon(s, nested) {
   return ICON_WORD.test(c ? `${c.path}/${c.name}` : s.name);
 }
 
+/** Instances de composant imbriquées dans un conteneur d'icône (la vraie icône est à l'intérieur). */
+function innerIcons(s, depth = 0) {
+  const out = [];
+  kids(s).forEach((c) => {
+    if (call(c, 'isComponentHead') || call(c, 'isComponentInstance')) out.push(c);
+    else if (depth < 2) out.push(...innerIcons(c, depth + 1));
+  });
+  return out;
+}
+
 /** Range la sélection et ses descendants par nature : conteneur, texte, icône, forme. */
 function collect(selection) {
   const out = { container: [], text: [], icon: [], shape: [] };
   const seen = {};
   const push = (kind, s) => { if (!seen[s.id]) { seen[s.id] = 1; out[kind].push(s); } };
   const walk = (s, depth) => {
-    if (isIcon(s, depth > 0)) return push('icon', s);
+    if (isIcon(s, depth > 0)) {
+      // Conteneur d'icône : on vise l'icône qu'il contient, pas le conteneur.
+      const inner = innerIcons(s);
+      return inner.length ? inner.forEach((i) => push('icon', i)) : push('icon', s);
+    }
     if (s.type === 'text') return push('text', s);
     if (depth === 0) push(s.type === 'board' ? 'container' : 'shape', s);
     if (depth < 4) kids(s).forEach((c) => walk(c, depth + 1));
@@ -143,8 +157,7 @@ function state() {
     words.push(c ? `${c.path} ${c.name}` : s.name);
     try { if (c && c.isVariant()) words.push(Object.values(c.variantProps).join(' ')); } catch (e) { /* noop */ }
   });
-  activeTokens();
-  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, sig: tokenCache.sig, iconHint: iconHint() });
+  send({ type: 'state', name: selection.length ? selection[0].name : '', count: selection.length, context: words.join(' '), targets: list, iconHint: iconHint() });
 }
 
 // ---------------------------------------------------------------- actions
@@ -308,7 +321,7 @@ penpot.ui.onMessage(async (msg) => {
       const have = new Set(libraries().map((l) => l.id));
       const all = await penpot.library.availableLibraries();
       send({ type: 'libs', list: all.filter((l) => !have.has(l.id)).map((l) => ({ id: l.id, name: l.name, n: l.numComponents })) });
-    } else if (msg.type === 'tokens') send({ type: 'tokens', key: msg.key, list: tokensOfTypes(msg.types) });
+    } else if (msg.type === 'tokens') { const list = tokensOfTypes(msg.types); send({ type: 'tokens', key: msg.key, list, sig: tokenCache.sig }); }
     else if (msg.type === 'thumbs') thumbs(msg.keys);
     else if (msg.type === 'apply') { const n = await apply(msg.kind, msg.prop, msg.name); send({ type: 'done', key: 'applied', n }); state(); }
     else if (msg.type === 'swap') { const r = await swap(msg.key); send({ type: 'done', key: r.kept ? 'swapped' : 'swappedNoColor', n: r.count }); state(); }

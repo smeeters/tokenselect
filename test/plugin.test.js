@@ -56,5 +56,14 @@ assert.strictEqual(mock.root.tokens.paddingLeft, 'spacing.200');
 assert.strictEqual(mock.root.tokens.paddingTop, undefined);
 await mock.receive({ type: 'apply', kind: 'container', prop: 'fill', name: 'nope' });
 assert.strictEqual(last('error').code, 'TOKEN_NOT_FOUND');
+// Conteneur d'icône : la cible est l'icône à l'intérieur, pas le conteneur.
+mock.penpot.selection = [mock.wrapper];
+await mock.receive({ type: 'ready' });
+const boxState = last('state');
+assert.deepStrictEqual(boxState.targets.map((x) => x.kind), ['icon']);
+assert.strictEqual(boxState.targets[0].name, 'check');
+await mock.receive({ type: 'swap', key: 'local:send' });
+assert.strictEqual(mock.wrapper.children[0].component().name, 'send');
+assert.strictEqual(mock.wrapper.component().name, 'icon-box');
 console.log('OK');
 process.exit(0);

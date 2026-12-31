@@ -11,9 +11,12 @@ const MAX = 24;
 const KIND_ICON = { container: 'window', text: 'text_fields', icon: 'image', shape: 'contrast' };
 
 let state = { count: 0, targets: [], context: '', sig: '' };
+let tokenSig = '';
 let tokenStore = {}; // « types » → liste, vidé quand les jeux de tokens changent
 let why = ''; // dernière raison d'échec d'un aperçu
 let kind = '', prop = '', icons = null, query = '', showAll = false, libs = null;
+let thumbTimer = 0;
+const pending = [];
 const thumbs = {};      // clé → URL blob, '' si l'export a échoué, null si demandé
 const recent = [];
 
@@ -51,7 +54,13 @@ function iconGrid(tg) {
   const found = searchIcons(icons, query, showAll, hintOf(icons, state.iconHint));
   const list = found.slice(0, MAX);
   const need = list.filter((c) => thumbs[c.key] === undefined).map((c) => c.key);
-  if (need.length) { need.forEach((k) => { thumbs[k] = null; }); send({ type: 'thumbs', keys: need }); }
+  if (need.length) {
+    need.forEach((k) => { thumbs[k] = null; });
+    // On attend que la sélection se stabilise avant de lancer les exports (coûteux côté Penpot).
+    clearTimeout(thumbTimer);
+    pending.push(...need);
+    thumbTimer = setTimeout(() => { send({ type: 'thumbs', keys: pending.splice(0) }); }, 500);
+  }
   const tiles = list.map((c) => `<button class="tile${c.name === tg.now.swap.value ? ' me' : ''}" data-icon="${esc(c.key)}" title="${esc(`${c.library} · ${c.path}/${c.name} ${c.variant}`)}">
     <span class="th" data-th="${esc(c.key)}">${thumbs[c.key] ? `<img src="${thumbs[c.key]}" alt="">` : esc(c.name.slice(0, 2))}</span>
     <span class="trunc">${esc(c.name)}</span>${c.variant ? `<small class="trunc">${esc(c.variant)}</small>` : ''}</button>`).join('');
@@ -122,10 +131,11 @@ window.addEventListener('message', (e) => {
   if (e.source !== parent) return;
   const m = e.data || {};
   if (m.type === 'state') {
-    if (m.sig !== state.sig) tokenStore = {};
+    // Même sélection, même contenu : rien à redessiner (évite du travail à chaque événement).
+    const same = JSON.stringify(m) === JSON.stringify(state);
     state = m;
-    render();
-  } else if (m.type === 'tokens') { tokenStore[m.key] = m.list; render(); }
+    if (!same) render();
+  } else if (m.type === 'tokens') { if (m.sig !== tokenSig) { tokenStore = {}; tokenSig = m.sig; } tokenStore[m.key] = m.list; render(); }
   else if (m.type === 'libs') { libs = m.list; render(); }
   else if (m.type === 'icons') { icons = m.list; render(); }
   else if (m.type === 'thumb') {
